@@ -1,0 +1,19 @@
+schema: spec-driven
+
+# Project context
+context: |
+  Tech stack: Android (Kotlin), Room Persistence Library, BroadcastReceiver, Notification Manager.
+  Core Concept: "Push" model for task engagement via persistent notifications.
+  Architecture: Hybrid approach (Room for persistence, BroadcastReceiver for boot recovery).
+  Domain: Minimalist task management where tasks act as persistent environmental reminders.
+  Key Components:
+    - Room Database (SSOT)
+    - BroadcastReceiver (Reanimator for BOOT_COMPLETED)
+    - Activity (Management Console)
+    - Notification Manager (Actionable notifications)
+
+# Per-artifact rules
+rules:
+  tasks:
+    - Break tasks into manageable pieces, focusing on notification lifecycle and persistence.
+    - Every feature must include a basic instrument'ed test or Unit Test.

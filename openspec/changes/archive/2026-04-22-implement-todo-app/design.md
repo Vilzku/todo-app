@@ -37,6 +37,14 @@ We are building a minimalist "Notification-First" Todo app for Android. The core
 - **Decision**: Implement a periodic background task using `WorkManager`, targeting approximately 2-hour intervals.
 - **Rationale**: This represents the most frequent interval possible that provides high-reliability "self-healing" (re-presenting swiped tasks) without triggering Android's battery-optimization or background-restriction mechanisms.
 
+### 6. Todo Item Data Model: Single Text Field
+- **Decision**: The `TodoItem` entity will have a single text field for the task content — no separate `title` and `description` fields.
+- **Rationale**: Minimalism is a core goal. A single prompt ("What needs to be done?") reduces friction at creation time and keeps the notification display simple. There is no use case in the MVP that requires two distinct text fields.
+
+### 7. Testing Strategy: Robolectric only where Android context is required
+- **Decision**: Use **Robolectric** only for tests that genuinely require an Android `Context` — specifically Room DAO tests and `WorkManager` Worker tests. Tests whose logic can be isolated (e.g., `NotificationHelper`) use plain **JUnit + Mockito** instead.
+- **Rationale**: Robolectric adds compile-time weight and slower test configuration. Plain JUnit is always preferred; Robolectric is pulled in only when the Android framework cannot be avoided or meaningfully mocked.
+
 ## Risks / Trade-offs
 
 - **[Risk] Notification Clearing**: The user might accidentally swipe away the notification without marking it "Done."

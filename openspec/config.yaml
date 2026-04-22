@@ -2,18 +2,35 @@ schema: spec-driven
 
 # Project context
 context: |
-  Tech stack: Android (Kotlin), Room Persistence Library, BroadcastReceiver, Notification Manager.
-  Core Concept: "Push" model for task engagement via persistent notifications.
-  Architecture: Hybrid approach (Room for persistence, BroadcastReceiver for boot recovery).
+  Tech stack: Android (Kotlin 2.2.10), Jetpack Compose + Material3 (BOM 2026.02.01),
+  Room 2.7.1 (KSP), WorkManager 2.10.1, AndroidViewModel + StateFlow.
+  Min SDK: 24 (Android 7.0) / Compile SDK: 36-r1 / JVM toolchain: JDK 21.
+  Core Concept: "Push" model for task engagement via persistent, silent, non-dismissable notifications.
+  Architecture: MVVM + Repository + layered system boundary.
+    UI Layer     → MainActivity (Compose), TodoViewModel (AndroidViewModel + StateFlow)
+    Domain       → NotificationHelper (business-logic facade)
+    Data         → TodoRepository → TodoDao → Room Database
+    System       → NotificationPublisher (interface) / DefaultNotificationPublisher (Android impl)
+                 → BroadcastReceivers: BootReceiver (BOOT_COMPLETED), NotificationReceiver (complete action)
+                 → WorkManager: SelfHealingWorker (periodic ~2h notification sync)
   Domain: Minimalist task management where tasks act as persistent environmental reminders.
-  Key Components:
-    - Room Database (SSOT)
-    - BroadcastReceiver (Reanimator for BOOT_COMPLETED)
-    - Activity (Management Console)
-    - Notification Manager (Actionable notifications)
 
 # Per-artifact rules
 rules:
+  proposal:
+    - Clearly state the motivation (why) before describing what changes.
+    - List every capability that is new or modified; leave unaffected capabilities out.
+    - Identify impacted files and layers without prescribing implementation details.
+  specs:
+    - Write requirements as observable behaviours, not implementation steps.
+    - Only include specs that are directly affected by the change — do not rewrite unrelated specs.
+    - Keep specs stable and minimal; avoid over-specifying edge cases that belong in design.
+  design:
+    - Include current-state context before describing the solution.
+    - State explicit non-goals to keep scope clear.
+    - Document the rationale behind each decision, including alternatives considered.
+    - Note any pre-API 26 (pre-Oreo) fallbacks where notification or system behaviour differs.
   tasks:
-    - Break tasks into manageable pieces, focusing on notification lifecycle and persistence.
-    - Every feature must include a basic instrument'ed test or Unit Test.
+    - Break tasks into small, independently completable steps.
+    - Every change must include at least one test task (Robolectric unit test or instrumented test).
+    - Group related tasks under numbered sections matching the design decisions.

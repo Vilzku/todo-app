@@ -18,7 +18,7 @@ class NotificationHelper(
         publisher.showNotification(
             id = todoItem.id.toInt(),
             title = todoItem.text,
-            text = "Tap ✓ Complete to resolve this task"
+            text = ""
         )
     }
 

@@ -5,13 +5,15 @@ import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.os.Build
+import androidx.core.app.ActivityCompat
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import com.vilzku.todoapp.MainActivity
 import com.vilzku.todoapp.receiver.NotificationReceiver
 
-const val NOTIFICATION_CHANNEL_ID = "todo_channel"
+const val NOTIFICATION_CHANNEL_SILENT_ID = "todo_channel_silent"
 
 class DefaultNotificationPublisher(
     private val context: Context,
@@ -42,14 +44,22 @@ class DefaultNotificationPublisher(
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
 
-        val notification = NotificationCompat.Builder(context, NOTIFICATION_CHANNEL_ID)
+        val notification = NotificationCompat.Builder(context, NOTIFICATION_CHANNEL_SILENT_ID)
             .setContentTitle(title)
             .setContentText(text)
             .setSmallIcon(android.R.drawable.ic_dialog_info)
             .setOngoing(true)
+            .setPriority(NotificationCompat.PRIORITY_DEFAULT)
+            .setSound(null)
             .setContentIntent(contentIntent)
             .addAction(0, "✓ Complete", actionIntent)
             .build()
+
+        if (ActivityCompat.checkSelfPermission(
+                context,
+                android.Manifest.permission.POST_NOTIFICATIONS
+            ) != PackageManager.PERMISSION_GRANTED
+        ) return
 
         notificationManager.notify(id, notification)
     }
@@ -65,13 +75,15 @@ class DefaultNotificationPublisher(
     private fun ensureChannelExists() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             val channel = NotificationChannel(
-                NOTIFICATION_CHANNEL_ID,
+                NOTIFICATION_CHANNEL_SILENT_ID,
                 "Todo Reminders",
-                // HIGH importance ensures heads-up banners on delivery, matching the
-                // "unignorable persistent reminder" goal stated in design.md.
-                NotificationManager.IMPORTANCE_HIGH
+                // DEFAULT importance keeps the status bar icon visible without a
+                // heads-up banner. Sound is explicitly disabled via setSound(null)
+                // so the notification is always seen but never heard.
+                NotificationManager.IMPORTANCE_DEFAULT
             ).apply {
                 description = "Persistent reminders for your active tasks"
+                setSound(null, null)
             }
             val systemManager =
                 context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager

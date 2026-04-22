@@ -63,7 +63,7 @@ class NotificationHelperTest {
     }
 
     @Test
-    fun `showNotification provides non-empty body text`() {
+    fun `showNotification passes empty string as body text`() {
         val item = TodoItem(id = 1L, text = "Task", status = TaskStatus.ACTIVE)
 
         helper.showNotification(item)
@@ -74,7 +74,7 @@ class NotificationHelperTest {
             title = org.mockito.kotlin.any(),
             text = textCaptor.capture()
         )
-        assert(textCaptor.firstValue.isNotEmpty())
+        assertEquals("", textCaptor.firstValue)
     }
 
     @Test

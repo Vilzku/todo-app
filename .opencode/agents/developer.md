@@ -27,3 +27,4 @@ Follow the layered architecture strictly:
 4. **Async**: Use Kotlin Coroutines throughout — `Dispatchers.IO` in receivers, `viewModelScope` in ViewModel.
 5. **Style**: Follow `kotlin.code.style=official`. Test method names use backtick strings.
 6. **Specs**: Treat `openspec/specs/` as the source of truth for requirements. Do not implement behaviour that contradicts a spec without updating the spec first.
+7. **Verification**: When the code changes are done, consult the Review agent to verify the changes.

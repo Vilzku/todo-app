@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!--
+        Certificate array for the Google Fonts provider (com.google.android.gms.fonts).
+        An empty array causes font downloads to fail gracefully; the app then uses the
+        FontFamily.SansSerif system fallback declared in Type.kt.
+        Replace with the actual GMS certificate hashes (from the Android Studio
+        "Downloadable Fonts" wizard) to enable Inter on production devices.
+    -->
+    <array name="com_google_android_gms_fonts_certs" />
+</resources>

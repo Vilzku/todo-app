@@ -383,3 +383,54 @@ fun `completing a task removes its notification`() { ... }
 @Test
 fun `adding a task with blank text is ignored`() { ... }
 ```
+
+---
+
+## Running tests safely (PowerShell / Windows)
+
+**Never pipe `./gradlew` directly into a filter in one expression.** Doing so can
+swallow errors and leave the shell appearing stuck when the build fails. Instead,
+**capture output into a variable first**, then filter the variable — no files created.
+
+### Correct pattern — capture into a variable, then read
+```powershell
+# 1. Run tests — capture stdout + stderr into a variable
+$output = ./gradlew test 2>&1
+Write-Host "Exit: $LASTEXITCODE"
+
+# 2. Read the tail to see pass/fail summary
+$output | Select-Object -Last 60
+
+# 3. On failure: read the XML reports for per-test detail
+$xml = [xml](Get-Content "app/build/test-results/testDebugUnitTest/TEST-com.vilzku.todoapp.MyTest.xml")
+$xml.testsuite | Select-Object name, tests, failures, errors
+$xml.testsuite.testcase | Where-Object { $_.failure } | ForEach-Object {
+    Write-Host "FAILED: $($_.name)"
+    Write-Host $_.failure.'#text'
+}
+```
+
+### Single class
+```powershell
+$output = ./gradlew testDebugUnitTest --tests "com.vilzku.todoapp.MyTest" 2>&1
+Write-Host "Exit: $LASTEXITCODE"
+$output | Select-Object -Last 40
+```
+
+### Compile-only check (fast feedback before running tests)
+```powershell
+# Check main sources
+$output = ./gradlew compileDebugKotlin 2>&1
+Write-Host "Exit: $LASTEXITCODE"
+$output | Select-Object -Last 30
+
+# Check test sources
+$output = ./gradlew compileDebugUnitTestKotlin 2>&1
+Write-Host "Exit: $LASTEXITCODE"
+$output | Select-Object -Last 30
+```
+
+### Rules
+- **Never** pipe `./gradlew` directly into a filter — always assign to `$output` first.
+- Always check `$LASTEXITCODE` after the Gradle call to know if it succeeded.
+- Prefer `compileDebugUnitTestKotlin` before `test` to surface compile errors faster.

@@ -12,6 +12,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -113,5 +114,69 @@ class TodoDaoTest {
 
         val active = repo.getActiveTodos()
         assertTrue(active.isEmpty())
+    }
+
+    // -----------------------------------------------------------------------
+    // 7.2 — getDoneTasksFlow returns only DONE tasks ordered by completedAt DESC
+    // -----------------------------------------------------------------------
+
+    @Test
+    fun `getDoneTasksFlow returns only DONE tasks ordered by completedAt DESC`() = runTest {
+        // Insert two tasks with specific completedAt timestamps via markDone
+        val id1 = dao.insert(TodoItem(text = "Task A", createdAt = 1000L))
+        val id2 = dao.insert(TodoItem(text = "Task B", createdAt = 2000L))
+        val id3 = dao.insert(TodoItem(text = "Task C (active)"))
+
+        dao.markDone(id1, completedAt = 5000L)
+        dao.markDone(id2, completedAt = 8000L) // completed later → should appear first
+
+        val doneTasks = dao.getDoneTasksFlow().first()
+
+        // Only DONE tasks returned, not the active one
+        assertEquals(2, doneTasks.size)
+        doneTasks.forEach { assertEquals(TaskStatus.DONE, it.status) }
+
+        // Ordered completedAt DESC: Task B (8000) before Task A (5000)
+        assertEquals("Task B", doneTasks[0].text)
+        assertEquals("Task A", doneTasks[1].text)
+
+        // Active task not included
+        assertTrue(doneTasks.none { it.id == id3 })
+    }
+
+    // -----------------------------------------------------------------------
+    // 7.3 — inserting a task sets a non-zero createdAt
+    // -----------------------------------------------------------------------
+
+    @Test
+    fun `inserting a task sets a non-zero createdAt`() = runTest {
+        val before = System.currentTimeMillis()
+        val id = dao.insert(TodoItem(text = "Track creation time"))
+        val after = System.currentTimeMillis()
+
+        val tasks = dao.getTodosByStatus(TaskStatus.ACTIVE)
+        val task = tasks.first { it.id == id }
+
+        assertTrue("createdAt should be > 0", task.createdAt > 0L)
+        assertTrue("createdAt should be within test window", task.createdAt in before..after)
+    }
+
+    // -----------------------------------------------------------------------
+    // 7.4 — marking a task DONE sets a non-null completedAt
+    // -----------------------------------------------------------------------
+
+    @Test
+    fun `marking a task DONE sets a non-null completedAt`() = runTest {
+        val id = dao.insert(TodoItem(text = "Finish project"))
+
+        val before = System.currentTimeMillis()
+        dao.markDone(id, System.currentTimeMillis())
+        val after = System.currentTimeMillis()
+
+        val doneTasks = dao.getTodosByStatus(TaskStatus.DONE)
+        val task = doneTasks.first { it.id == id }
+
+        assertNotNull("completedAt should not be null after markDone", task.completedAt)
+        assertTrue("completedAt should be within test window", task.completedAt!! in before..after)
     }
 }

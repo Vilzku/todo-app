@@ -50,6 +50,21 @@ android {
             isIncludeAndroidResources = true
         }
     }
+    sourceSets {
+        // Expose Room schema JSON files as assets in the debug build so that
+        // Robolectric's MigrationTestHelper can load them. Robolectric reads
+        // assets from the merged debug asset directory (mergeDebugAssets), not
+        // from the test source set, so the schemas must be declared here.
+        getByName("debug") {
+            assets.srcDir("$projectDir/schemas")
+        }
+    }
+}
+
+ksp {
+    // Tell Room's KSP processor where to write database schema JSON files.
+    // These files should be committed so migration history is tracked in VCS.
+    arg("room.schemaLocation", "$projectDir/schemas")
 }
 
 dependencies {
@@ -80,6 +95,7 @@ dependencies {
     testImplementation(libs.androidx.test.core)
     testImplementation(libs.androidx.work.testing)
     testImplementation(libs.androidx.compose.ui.test.junit4)
+    testImplementation(libs.androidx.room.testing)
     // Instrumented tests
     androidTestImplementation(libs.androidx.junit)
     androidTestImplementation(libs.androidx.espresso.core)

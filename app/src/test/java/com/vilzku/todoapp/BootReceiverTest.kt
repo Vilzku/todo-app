@@ -1,5 +1,6 @@
 package com.vilzku.todoapp
 
+import android.app.Application
 import android.app.NotificationManager
 import android.content.Context
 import android.content.Intent
@@ -32,6 +33,10 @@ class BootReceiverTest {
             .allowMainThreadQueries()
             .build()
         TodoDatabase.setInstanceForTesting(database)
+        // POST_NOTIFICATIONS is a runtime permission on API 33+; grant it so
+        // DefaultNotificationPublisher.showNotification() doesn't return early.
+        shadowOf(context.applicationContext as Application)
+            .grantPermissions(android.Manifest.permission.POST_NOTIFICATIONS)
     }
 
     @After

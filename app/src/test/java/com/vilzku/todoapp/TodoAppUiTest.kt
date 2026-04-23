@@ -142,24 +142,27 @@ class TodoAppUiTest {
     }
 
     // -----------------------------------------------------------------------
-    // 7.5 — task board contains NO history navigation element
+    // 7.5 — task board app bar contains a history icon button
+    //        (the main-screen-ui spec was updated: the prohibition on a history
+    //         navigation element is replaced by a requirement that the icon IS present)
     // -----------------------------------------------------------------------
 
     @Test
-    fun `task board layout contains no node with content description matching History`() {
+    fun `task board app bar contains a history icon button`() {
         composeTestRule.setContent {
             TODOAppTheme {
                 TodoAppContent(
                     todos = emptyList(),
                     onAddTask = {},
                     onCompleteTask = {},
+                    onOpenHistory = {},
                 )
             }
         }
 
         composeTestRule
-            .onAllNodes(hasContentDescription("History", substring = true, ignoreCase = true))
-            .assertCountEquals(0)
+            .onNodeWithContentDescription("Open history")
+            .assertIsDisplayed()
     }
 
     // -----------------------------------------------------------------------

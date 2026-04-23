@@ -6,6 +6,8 @@ class TodoRepository(private val dao: TodoDao) {
 
     val activeTodos: Flow<List<TodoItem>> = dao.getActiveTodosFlow()
 
+    val doneTodos: Flow<List<TodoItem>> = dao.getDoneTasksFlow()
+
     suspend fun getActiveTodos(): List<TodoItem> =
         dao.getTodosByStatus(TaskStatus.ACTIVE)
 
@@ -13,5 +15,6 @@ class TodoRepository(private val dao: TodoDao) {
         dao.insert(TodoItem(text = text))
 
     suspend fun completeTask(id: Long) =
-        dao.updateStatus(id, TaskStatus.DONE)
+        dao.markDone(id, System.currentTimeMillis())
 }
+

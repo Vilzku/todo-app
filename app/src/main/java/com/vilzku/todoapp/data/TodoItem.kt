@@ -8,5 +8,7 @@ data class TodoItem(
     @PrimaryKey(autoGenerate = true)
     val id: Long = 0,
     val text: String,
-    val status: TaskStatus = TaskStatus.ACTIVE
+    val status: TaskStatus = TaskStatus.ACTIVE,
+    val createdAt: Long = System.currentTimeMillis(),
+    val completedAt: Long? = null,
 )

@@ -18,6 +18,7 @@ class TodoViewModel(application: Application) : AndroidViewModel(application) {
     private val notificationHelper: NotificationHelper
 
     val activeTodos: StateFlow<List<TodoItem>>
+    val doneTasksFlow: StateFlow<List<TodoItem>>
 
     init {
         val dao = TodoDatabase.getDatabase(application).todoDao()
@@ -25,6 +26,9 @@ class TodoViewModel(application: Application) : AndroidViewModel(application) {
         notificationHelper = NotificationHelper(application)
 
         activeTodos = repository.activeTodos
+            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+        doneTasksFlow = repository.doneTodos
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
     }
 
@@ -57,3 +61,4 @@ class TodoViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 }
+

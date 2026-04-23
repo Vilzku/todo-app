@@ -23,6 +23,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.outlined.CheckCircle
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -57,6 +58,7 @@ import androidx.work.ExistingPeriodicWorkPolicy
 import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
 import com.vilzku.todoapp.data.TodoItem
+import com.vilzku.todoapp.ui.HistoryScreen
 import com.vilzku.todoapp.ui.TodoViewModel
 import com.vilzku.todoapp.ui.theme.TODOAppTheme
 import com.vilzku.todoapp.worker.SelfHealingWorker
@@ -79,7 +81,22 @@ class MainActivity : ComponentActivity() {
 
         setContent {
             TODOAppTheme {
-                TodoApp(viewModel = viewModel)
+                // 6.1 — navigation state flag lives in the setContent block
+                var showHistory by remember { mutableStateOf(false) }
+
+                // 6.2 — conditionally render HistoryScreen or the task board
+                if (showHistory) {
+                    val doneTasks by viewModel.doneTasksFlow.collectAsState()
+                    HistoryScreen(
+                        doneTasks = doneTasks,
+                        onBack = { showHistory = false },
+                    )
+                } else {
+                    TodoApp(
+                        viewModel = viewModel,
+                        onOpenHistory = { showHistory = true },
+                    )
+                }
             }
         }
     }
@@ -116,12 +133,13 @@ class MainActivity : ComponentActivity() {
 // ---------------------------------------------------------------------------
 
 @Composable
-fun TodoApp(viewModel: TodoViewModel) {
+fun TodoApp(viewModel: TodoViewModel, onOpenHistory: () -> Unit = {}) {
     val todos by viewModel.activeTodos.collectAsState()
     TodoAppContent(
         todos = todos,
         onAddTask = { viewModel.addTask(it) },
         onCompleteTask = { viewModel.completeTask(it) },
+        onOpenHistory = onOpenHistory,
     )
 }
 
@@ -135,12 +153,13 @@ internal fun TodoAppContent(
     todos: List<TodoItem>,
     onAddTask: (String) -> Unit,
     onCompleteTask: (TodoItem) -> Unit,
+    onOpenHistory: () -> Unit = {},
 ) {
     var inputText by remember { mutableStateOf("") }
 
     Scaffold(
         containerColor = MaterialTheme.colorScheme.surface,
-        // 4.1 — plain white top bar, bold "Todo" title, no action icons
+        // 4.1 — plain white top bar, bold "Todo" title
         topBar = {
             TopAppBar(
                 title = {
@@ -149,6 +168,15 @@ internal fun TodoAppContent(
                         fontWeight = FontWeight.Bold,
                         color = MaterialTheme.colorScheme.primary,
                     )
+                },
+                // 5.1 — history icon in the actions slot
+                actions = {
+                    IconButton(onClick = onOpenHistory) {
+                        Icon(
+                            imageVector = Icons.Default.History,
+                            contentDescription = "Open history",
+                        )
+                    }
                 },
                 colors = TopAppBarDefaults.topAppBarColors(
                     containerColor = MaterialTheme.colorScheme.surfaceContainerLowest,

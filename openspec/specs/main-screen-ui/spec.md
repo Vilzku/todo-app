@@ -37,10 +37,6 @@ The system SHALL display a persistent input bar fixed at the bottom of the task 
 ### Requirement: Unimplemented features must not appear
 The system SHALL NOT render any UI element that belongs to a feature not yet implemented. This applies unconditionally — placeholder, disabled, greyed-out, and visually hidden states are all forbidden.
 
-#### Scenario: History navigation absent from task board
-- **WHEN** the user views the task board screen
-- **THEN** no history navigation element (icon, button, or link) is present anywhere in the layout
-
 #### Scenario: Date and calendar controls absent from input bar
 - **WHEN** the user views or interacts with the task input bar
 - **THEN** no calendar icon, date picker trigger, or date chip is present in the input bar

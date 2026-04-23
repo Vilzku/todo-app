@@ -5,6 +5,7 @@ import com.vilzku.todoapp.data.TaskStatus
 import com.vilzku.todoapp.data.TodoItem
 import com.vilzku.todoapp.notification.NotificationHelper
 import com.vilzku.todoapp.notification.NotificationPublisher
+import com.vilzku.todoapp.notification.buildNotificationBody
 import org.junit.Assert.assertEquals
 import org.junit.Before
 import org.junit.Test
@@ -13,7 +14,6 @@ import org.mockito.kotlin.mock
 import org.mockito.kotlin.verify
 import org.mockito.kotlin.verifyNoMoreInteractions
 import java.time.LocalDate
-import java.time.format.DateTimeFormatter
 
 /**
  * Unit tests for [NotificationHelper] business logic.
@@ -79,13 +79,10 @@ class NotificationHelperTest {
         assertEquals("", textCaptor.firstValue)
     }
 
-    // 5.3 — notification body contains formatted deadline when deadline is set
     @Test
-    fun `showNotification with non-null deadline passes formatted deadline as body text`() {
-        val deadline = LocalDate.of(2026, 12, 31)
-        // Compute expected using the same formatter as production code (locale-independent assertion)
-        val formatter = DateTimeFormatter.ofPattern("MMM d")
-        val expectedBody = "Due: ${deadline.format(formatter)}"
+    fun `showNotification with deadline more than one day away includes Due date in body`() {
+        val deadline = LocalDate.now().plusDays(5)
+        val expectedBody = "Due ${formatDate(deadline)}"
         val item = TodoItem(id = 5L, text = "File taxes", status = TaskStatus.ACTIVE, deadline = deadline)
 
         helper.showNotification(item)
@@ -99,7 +96,6 @@ class NotificationHelperTest {
         assertEquals(expectedBody, textCaptor.firstValue)
     }
 
-    // 5.4 — notification body is empty when deadline is null
     @Test
     fun `showNotification with null deadline passes empty string as body text`() {
         val item = TodoItem(id = 6L, text = "No deadline task", status = TaskStatus.ACTIVE, deadline = null)
@@ -129,5 +125,39 @@ class NotificationHelperTest {
 
         verify(mockPublisher).cancelNotification(255)
     }
-}
 
+    // -----------------------------------------------------------------------
+    // Task 7.4 — buildNotificationBody five-way branch (tests a-e)
+    // -----------------------------------------------------------------------
+
+    @Test
+    fun `buildNotificationBody with null deadline returns empty string`() {
+        assertEquals("", buildNotificationBody(null))
+    }
+
+    @Test
+    fun `buildNotificationBody with deadline 5 days away returns Due date string`() {
+        val deadline = LocalDate.now().plusDays(5)
+        val expected = "Due ${formatDate(deadline)}"
+        assertEquals(expected, buildNotificationBody(deadline))
+    }
+
+    @Test
+    fun `buildNotificationBody with deadline tomorrow returns Due tomorrow`() {
+        val tomorrow = LocalDate.now().plusDays(1)
+        assertEquals("Due tomorrow", buildNotificationBody(tomorrow))
+    }
+
+    @Test
+    fun `buildNotificationBody with deadline today returns Due today`() {
+        val today = LocalDate.now()
+        assertEquals("Due today", buildNotificationBody(today))
+    }
+
+    @Test
+    fun `buildNotificationBody with overdue deadline returns Overdue Due date string`() {
+        val yesterday = LocalDate.now().minusDays(1)
+        val expected = "Overdue · Due ${formatDate(yesterday)}"
+        assertEquals(expected, buildNotificationBody(yesterday))
+    }
+}

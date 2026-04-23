@@ -74,9 +74,13 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.testTag
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
@@ -89,9 +93,12 @@ import com.vilzku.todoapp.ui.TodoViewModel
 import com.vilzku.todoapp.ui.theme.TODOAppTheme
 import com.vilzku.todoapp.worker.SelfHealingWorker
 import kotlinx.coroutines.launch
+import java.time.DayOfWeek
 import java.time.LocalDate
 import java.time.YearMonth
 import java.time.format.DateTimeFormatter
+import java.time.temporal.WeekFields
+import java.util.Locale
 import java.util.concurrent.TimeUnit
 
 class MainActivity : ComponentActivity() {
@@ -438,17 +445,19 @@ private fun SectionHeader(title: String) {
 // ---------------------------------------------------------------------------
 
 @Composable
-private fun DateChip(
+internal fun DateChip(
     activeFrom: LocalDate?,
     deadline: LocalDate?,
     onClick: () -> Unit,
 ) {
-    val formatter = DateTimeFormatter.ofPattern("MMM d")
+    // Task 11.1: same-date collapse; Task 2.4: updated label variants; Task 1.2: formatDate
     val label = when {
+        activeFrom != null && deadline != null && activeFrom == deadline ->
+            "Active & due ${formatDate(activeFrom)}"
         activeFrom != null && deadline != null ->
-            "${activeFrom.format(formatter)}–${deadline.format(formatter)}"
-        activeFrom != null -> activeFrom.format(formatter)
-        deadline != null -> "Due ${deadline.format(formatter)}"
+            "Active from ${formatDate(activeFrom)} · Due ${formatDate(deadline)}"
+        activeFrom != null -> "Active from ${formatDate(activeFrom)}"
+        deadline != null -> "Due ${formatDate(deadline)}"
         else -> ""
     }
     Row(
@@ -482,13 +491,25 @@ private fun DateChip(
 
 @Composable
 fun TodoItemCard(item: TodoItem, onComplete: () -> Unit) {
-    val formatter = DateTimeFormatter.ofPattern("MMM d")
-    val dateMeta = buildString {
-        item.activeFrom?.let { append("Appear: ${it.format(formatter)}") }
-        item.deadline?.let { deadline ->
-            if (isNotEmpty()) append(" · ")
-            append("Due: ${deadline.format(formatter)}")
-        }
+    // Task 6.1: Urgency variables
+    val today = LocalDate.now()
+    val isUrgent = item.deadline != null && !item.deadline.isAfter(today)
+    val isDueTomorrow = item.deadline != null && item.deadline == today.plusDays(1)
+
+    val outlineColor = MaterialTheme.colorScheme.outline
+    // Task 6.2: Three-way colour for "Due: <date>" text
+    val deadlineColor = when {
+        isUrgent -> MaterialTheme.colorScheme.error
+        isDueTomorrow -> MaterialTheme.colorScheme.tertiary
+        else -> outlineColor
+    }
+    // Task 6.3 test hook: semantic testTag encoding the active urgency tier.
+    // Allows tests to assert which colour tier is applied without pixel comparison.
+    val urgencyTag: String? = when {
+        isUrgent -> "deadline-urgency-error"
+        isDueTomorrow -> "deadline-urgency-tertiary"
+        item.deadline != null -> "deadline-urgency-normal"
+        else -> null
     }
 
     Card(
@@ -513,13 +534,46 @@ fun TodoItemCard(item: TodoItem, onComplete: () -> Unit) {
                     maxLines = 3,
                     overflow = TextOverflow.Ellipsis,
                 )
-                if (dateMeta.isNotEmpty()) {
+
+                val hasActiveFrom = item.activeFrom != null
+                val hasDeadline = item.deadline != null
+                if (hasActiveFrom || hasDeadline) {
                     Spacer(modifier = Modifier.height(2.dp))
-                    Text(
-                        text = dateMeta,
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.outline,
-                    )
+
+                    // Task 11.2: same-date collapse
+                    if (hasActiveFrom && hasDeadline && item.activeFrom == item.deadline) {
+                        Text(
+                            text = "Active & due: ${formatDate(item.activeFrom!!)}",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = deadlineColor,
+                            modifier = urgencyTag?.let { Modifier.semantics { testTag = it } }
+                                ?: Modifier,
+                        )
+                    } else {
+                        // Task 2.1: "Active from:" label; Task 1.2: formatDate
+                        // Task 6.2: deadline text uses urgency colour via AnnotatedString
+                        val annotatedMeta = buildAnnotatedString {
+                            item.activeFrom?.let {
+                                withStyle(SpanStyle(color = outlineColor)) {
+                                    append("Active from: ${formatDate(it)}")
+                                }
+                            }
+                            if (hasActiveFrom && hasDeadline) {
+                                withStyle(SpanStyle(color = outlineColor)) { append(" · ") }
+                            }
+                            item.deadline?.let { dl ->
+                                withStyle(SpanStyle(color = deadlineColor)) {
+                                    append("Due: ${formatDate(dl)}")
+                                }
+                            }
+                        }
+                        Text(
+                            text = annotatedMeta,
+                            style = MaterialTheme.typography.labelSmall,
+                            modifier = urgencyTag?.let { Modifier.semantics { testTag = it } }
+                                ?: Modifier,
+                        )
+                    }
                 }
             }
             IconButton(onClick = onComplete) {
@@ -556,7 +610,7 @@ fun DatePickerSheet(
     var selectedActiveFrom by remember { mutableStateOf(initialActiveFrom) }
     var selectedDeadline by remember { mutableStateOf(initialDeadline) }
 
-    // Which card is active: true = APPEAR DATE, false = DEADLINE
+    // Which card is active: true = ACTIVE FROM, false = DEADLINE
     var editingAppearDate by remember { mutableStateOf(true) }
 
     ModalBottomSheet(
@@ -598,10 +652,12 @@ fun DatePickerSheet(
                     .padding(horizontal = 16.dp, vertical = 12.dp),
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
+                // Task 2.2: "APPEAR DATE" → "ACTIVE FROM"
+                // Task 1.2: formatDate replaces inline DateTimeFormatter.ofPattern("MMM d")
                 DateHeaderCard(
-                    label = "APPEAR DATE",
+                    label = "ACTIVE FROM",
                     subtitle = "When task becomes visible",
-                    value = selectedActiveFrom?.format(DateTimeFormatter.ofPattern("MMM d")),
+                    value = selectedActiveFrom?.let { formatDate(it) },
                     isActive = editingAppearDate,
                     modifier = Modifier.weight(1f),
                     onClick = { editingAppearDate = true },
@@ -609,7 +665,7 @@ fun DatePickerSheet(
                 DateHeaderCard(
                     label = "DEADLINE",
                     subtitle = "When task is strictly due",
-                    value = selectedDeadline?.format(DateTimeFormatter.ofPattern("MMM d")),
+                    value = selectedDeadline?.let { formatDate(it) },
                     isActive = !editingAppearDate,
                     modifier = Modifier.weight(1f),
                     onClick = { editingAppearDate = false },
@@ -626,7 +682,11 @@ fun DatePickerSheet(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                IconButton(onClick = { displayMonth = displayMonth.minusMonths(1) }) {
+                // Task 4.1: disable back-chevron when already at current month
+                IconButton(
+                    onClick = { displayMonth = displayMonth.minusMonths(1) },
+                    enabled = displayMonth > YearMonth.now(),
+                ) {
                     Icon(
                         Icons.Default.ChevronLeft,
                         contentDescription = "Previous month",
@@ -647,40 +707,38 @@ fun DatePickerSheet(
                 }
             }
 
-            // ── Day-of-week headers ───────────────────────────────────────
-            val dayLabels = listOf("S", "M", "T", "W", "T", "F", "S")
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp),
-            ) {
-                dayLabels.forEach { label ->
-                    Box(
-                        modifier = Modifier.weight(1f),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Text(
-                            text = label,
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                }
-            }
-
-            Spacer(modifier = Modifier.height(4.dp))
-
-            // ── Calendar grid ─────────────────────────────────────────────
+            // ── Calendar grid (day-of-week headers now inside CalendarGrid) ──
             CalendarGrid(
                 yearMonth = displayMonth,
                 selectedActiveFrom = selectedActiveFrom,
                 selectedDeadline = selectedDeadline,
                 onDayClick = { day ->
                     if (editingAppearDate) {
-                        selectedActiveFrom = day
-                        editingAppearDate = false // 2.1 — auto-advance to deadline mode
+                        // Task 9.1: deselect appear date on re-tap
+                        if (day == selectedActiveFrom) {
+                            selectedActiveFrom = null
+                            // Stay in appear mode — do NOT auto-advance
+                        } else {
+                            // Task 3.3: guard — reject activeFrom after deadline
+                            if (selectedDeadline == null || !day.isAfter(selectedDeadline)) {
+                                selectedActiveFrom = day
+                                // 2.1 — auto-advance to deadline mode only on first selection
+                                if (selectedDeadline == null) {
+                                    editingAppearDate = false
+                                }
+                            }
+                        }
                     } else {
-                        selectedDeadline = day
+                        // Task 9.1: deselect deadline on re-tap
+                        if (day == selectedDeadline) {
+                            selectedDeadline = null
+                            // Stay in deadline mode
+                        } else {
+                            // Task 3.1: guard — reject deadline before activeFrom
+                            if (selectedActiveFrom == null || !day.isBefore(selectedActiveFrom)) {
+                                selectedDeadline = day
+                            }
+                        }
                     }
                 },
             )
@@ -730,7 +788,7 @@ fun DatePickerSheet(
 }
 
 // ---------------------------------------------------------------------------
-// Header card for APPEAR DATE / DEADLINE selection
+// Header card for ACTIVE FROM / DEADLINE selection
 // ---------------------------------------------------------------------------
 
 @Composable
@@ -800,10 +858,11 @@ private fun DateHeaderCard(
 
 // ---------------------------------------------------------------------------
 // Calendar grid — 7-column layout with range highlighting
+// Day-of-week headers are now rendered inside this composable (Task 5.1)
 // ---------------------------------------------------------------------------
 
 @Composable
-private fun CalendarGrid(
+internal fun CalendarGrid(
     yearMonth: YearMonth,
     selectedActiveFrom: LocalDate?,
     selectedDeadline: LocalDate?,
@@ -812,8 +871,16 @@ private fun CalendarGrid(
     val today = LocalDate.now() // 1.1 — today guard for past-date blocking
     val firstDayOfMonth = yearMonth.atDay(1)
     val daysInMonth = yearMonth.lengthOfMonth()
-    // DayOfWeek Sunday = 7 in ISO, but we want Sunday = 0
-    val startOffset = (firstDayOfMonth.dayOfWeek.value % 7)
+
+    // Task 5.1-5.2: Locale-aware first day of week and startOffset
+    val firstDayOfWeek: DayOfWeek = WeekFields.of(Locale.getDefault()).firstDayOfWeek
+    val startOffset = (firstDayOfMonth.dayOfWeek.value - firstDayOfWeek.value + 7) % 7
+
+    // Task 5.1: Build locale-aware day-of-week header labels cycling from firstDayOfWeek
+    val dayHeaders = (0 until 7).map { i ->
+        val dow = DayOfWeek.of(((firstDayOfWeek.value - 1 + i) % 7) + 1)
+        dow.getDisplayName(java.time.format.TextStyle.NARROW, Locale.getDefault())
+    }
 
     // Determine the range for highlighting
     val rangeStart = when {
@@ -842,6 +909,24 @@ private fun CalendarGrid(
             .padding(horizontal = 16.dp),
         verticalArrangement = Arrangement.spacedBy(0.dp),
     ) {
+        // Task 5.1: Locale-aware day-of-week header row
+        Row(modifier = Modifier.fillMaxWidth()) {
+            dayHeaders.forEach { label ->
+                Box(
+                    modifier = Modifier.weight(1f),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        text = label,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+        }
+
+        Spacer(modifier = Modifier.height(4.dp))
+
         for (row in 0 until rows) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -858,6 +943,8 @@ private fun CalendarGrid(
                         val isPast = date.isBefore(today) // 1.2 — past-day flag
                         val isAppear = date == selectedActiveFrom
                         val isDeadline = date == selectedDeadline
+                        // Task 10.1: same-date indicator
+                        val isBoth = isAppear && isDeadline
                         val isInRange = rangeStart != null && rangeEnd != null &&
                             date > rangeStart && date < rangeEnd
                         val isRangeStart = date == rangeStart && rangeEnd != null
@@ -910,7 +997,7 @@ private fun CalendarGrid(
                                     .then(
                                         when {
                                             isAppear -> Modifier.background(primary, CircleShape)
-                                            isDeadline -> Modifier.background(
+                                            isDeadline && !isBoth -> Modifier.background(
                                                 MaterialTheme.colorScheme.surfaceContainerLowest,
                                                 CircleShape,
                                             )
@@ -922,12 +1009,30 @@ private fun CalendarGrid(
                                 contentAlignment = Alignment.Center,
                             ) {
                                 // 3b.2 — Canvas dashed circle for deadline (replaces solid border)
-                                if (isDeadline) {
+                                // Task 10.2: now guarded by !isBoth
+                                if (isDeadline && !isBoth) {
                                     Canvas(modifier = Modifier.size(36.dp)) {
                                         val strokePx = 1.5.dp.toPx()
                                         val radius = (size.minDimension / 2) - strokePx / 2
                                         drawCircle(
                                             color = primary,
+                                            radius = radius,
+                                            style = Stroke(
+                                                width = strokePx,
+                                                pathEffect = PathEffect.dashPathEffect(
+                                                    floatArrayOf(6f, 4f)
+                                                ),
+                                            ),
+                                        )
+                                    }
+                                }
+                                // Task 10.2: inner dashed onPrimary ring when both dates coincide
+                                if (isBoth) {
+                                    Canvas(modifier = Modifier.size(36.dp)) {
+                                        val strokePx = 1.5.dp.toPx()
+                                        val radius = (size.minDimension / 2) - 4.dp.toPx()
+                                        drawCircle(
+                                            color = onPrimary,
                                             radius = radius,
                                             style = Stroke(
                                                 width = strokePx,

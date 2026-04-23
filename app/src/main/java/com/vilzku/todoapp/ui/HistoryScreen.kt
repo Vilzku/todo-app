@@ -27,8 +27,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.vilzku.todoapp.data.TodoItem
-import java.text.SimpleDateFormat
-import java.util.Date
+import java.time.Instant
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
 import java.util.Locale
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -124,9 +125,14 @@ internal fun HistoryItemCard(task: TodoItem) {
 /**
  * Formats an epoch-millis timestamp as "MMM d, hh:mm a" (e.g. "Oct 24, 09:15 AM").
  * Returns null if the value is null or zero (sentinel for unknown / pre-migration rows).
+ *
+ * Uses [DateTimeFormatter] (java.time) for consistency and thread-safety.
  */
 internal fun formatTimestamp(epochMillis: Long?): String? {
     if (epochMillis == null || epochMillis == 0L) return null
-    val sdf = SimpleDateFormat("MMM d, hh:mm a", Locale.getDefault())
-    return sdf.format(Date(epochMillis))
+    val formatter = DateTimeFormatter.ofPattern("MMM d, hh:mm a", Locale.getDefault())
+    val localDateTime = Instant.ofEpochMilli(epochMillis)
+        .atZone(ZoneId.systemDefault())
+        .toLocalDateTime()
+    return formatter.format(localDateTime)
 }

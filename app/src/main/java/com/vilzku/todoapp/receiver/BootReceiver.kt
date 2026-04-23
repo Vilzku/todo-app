@@ -5,14 +5,17 @@ import android.content.Context
 import android.content.Intent
 import com.vilzku.todoapp.data.TodoDatabase
 import com.vilzku.todoapp.data.TodoRepository
+import com.vilzku.todoapp.notification.AlarmScheduler
 import com.vilzku.todoapp.notification.NotificationHelper
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
 /**
- * Listens for BOOT_COMPLETED and re-emits notifications for all ACTIVE tasks,
- * ensuring task visibility survives device reboots.
+ * Listens for BOOT_COMPLETED and re-emits notifications for all currently-visible
+ * ACTIVE tasks (i.e. `activeFrom IS NULL OR activeFrom <= today`), then reschedules
+ * the next activation alarm for any future scheduled tasks.
  */
 class BootReceiver : BroadcastReceiver() {
 
@@ -38,9 +41,13 @@ class BootReceiver : BroadcastReceiver() {
         val repository = TodoRepository(dao)
         val helper = NotificationHelper(context)
 
-        val activeTasks = repository.getActiveTodos()
-        activeTasks.forEach { task ->
+        // Only re-notify tasks that are currently visible (activeFrom IS NULL OR <= today)
+        val visibleTasks = repository.visibleActiveTodos.first()
+        visibleTasks.forEach { task ->
             helper.showNotification(task)
         }
+
+        // Reschedule the next alarm for any future scheduled tasks
+        AlarmScheduler.scheduleNextAlarm(context)
     }
 }

@@ -24,7 +24,7 @@ import org.robolectric.annotation.Config
 /**
  * Robolectric UI tests for [TodoAppContent].
  *
- * Tests use the pure composable overload (todos / onAddTask / onCompleteTask) so
+ * Tests use the pure composable overload (activeTodos / onAddTask / onCompleteTask) so
  * no ViewModel or database is needed — state is controlled directly in each test.
  */
 @RunWith(RobolectricTestRunner::class)
@@ -49,8 +49,8 @@ class TodoAppUiTest {
         composeTestRule.setContent {
             TODOAppTheme {
                 TodoAppContent(
-                    todos = tasks,
-                    onAddTask = {},
+                    activeTodos = tasks,
+                    onAddTask = { _, _, _ -> },
                     onCompleteTask = {},
                 )
             }
@@ -75,8 +75,8 @@ class TodoAppUiTest {
         composeTestRule.setContent {
             TODOAppTheme {
                 TodoAppContent(
-                    todos = tasks,
-                    onAddTask = {},
+                    activeTodos = tasks,
+                    onAddTask = { _, _, _ -> },
                     onCompleteTask = { item ->
                         completedItem = item
                         tasks.remove(item)
@@ -103,8 +103,8 @@ class TodoAppUiTest {
         composeTestRule.setContent {
             TODOAppTheme {
                 TodoAppContent(
-                    todos = emptyList(),
-                    onAddTask = { addedTasks.add(it) },
+                    activeTodos = emptyList(),
+                    onAddTask = { text, _, _ -> addedTasks.add(text) },
                     onCompleteTask = {},
                 )
             }
@@ -129,8 +129,8 @@ class TodoAppUiTest {
         composeTestRule.setContent {
             TODOAppTheme {
                 TodoAppContent(
-                    todos = emptyList(),
-                    onAddTask = { addTaskCalled = true },
+                    activeTodos = emptyList(),
+                    onAddTask = { _, _, _ -> addTaskCalled = true },
                     onCompleteTask = {},
                 )
             }
@@ -143,8 +143,6 @@ class TodoAppUiTest {
 
     // -----------------------------------------------------------------------
     // 7.5 — task board app bar contains a history icon button
-    //        (the main-screen-ui spec was updated: the prohibition on a history
-    //         navigation element is replaced by a requirement that the icon IS present)
     // -----------------------------------------------------------------------
 
     @Test
@@ -152,8 +150,8 @@ class TodoAppUiTest {
         composeTestRule.setContent {
             TODOAppTheme {
                 TodoAppContent(
-                    todos = emptyList(),
-                    onAddTask = {},
+                    activeTodos = emptyList(),
+                    onAddTask = { _, _, _ -> },
                     onCompleteTask = {},
                     onOpenHistory = {},
                 )
@@ -166,31 +164,64 @@ class TodoAppUiTest {
     }
 
     // -----------------------------------------------------------------------
-    // 7.6 — input bar contains NO calendar / date / deadline controls
+    // 7.6 — input bar contains a calendar icon button for scheduling
     // -----------------------------------------------------------------------
 
     @Test
-    fun `input bar contains no node with content description matching calendar, date, or deadline`() {
+    fun `input bar contains a calendar icon for date scheduling`() {
         composeTestRule.setContent {
             TODOAppTheme {
                 TodoAppContent(
-                    todos = emptyList(),
-                    onAddTask = {},
+                    activeTodos = emptyList(),
+                    onAddTask = { _, _, _ -> },
                     onCompleteTask = {},
                 )
             }
         }
 
         composeTestRule
-            .onAllNodes(hasContentDescription("calendar", substring = true, ignoreCase = true))
-            .assertCountEquals(0)
+            .onAllNodes(hasContentDescription("Set date", substring = true, ignoreCase = true))
+            .assertCountEquals(1)
+    }
 
-        composeTestRule
-            .onAllNodes(hasContentDescription("date", substring = true, ignoreCase = true))
-            .assertCountEquals(0)
+    // -----------------------------------------------------------------------
+    // Upcoming section is shown when scheduled tasks exist
+    // -----------------------------------------------------------------------
 
-        composeTestRule
-            .onAllNodes(hasContentDescription("deadline", substring = true, ignoreCase = true))
-            .assertCountEquals(0)
+    @Test
+    fun `Upcoming section header is shown when scheduled todos are provided`() {
+        val scheduled = listOf(
+            TodoItem(id = 10L, text = "Scheduled task", status = TaskStatus.ACTIVE),
+        )
+
+        composeTestRule.setContent {
+            TODOAppTheme {
+                TodoAppContent(
+                    activeTodos = emptyList(),
+                    scheduledTodos = scheduled,
+                    onAddTask = { _, _, _ -> },
+                    onCompleteTask = {},
+                )
+            }
+        }
+
+        composeTestRule.onNodeWithText("Upcoming").assertIsDisplayed()
+        composeTestRule.onNodeWithText("Scheduled task").assertIsDisplayed()
+    }
+
+    @Test
+    fun `Upcoming section header is hidden when no scheduled tasks exist`() {
+        composeTestRule.setContent {
+            TODOAppTheme {
+                TodoAppContent(
+                    activeTodos = emptyList(),
+                    scheduledTodos = emptyList(),
+                    onAddTask = { _, _, _ -> },
+                    onCompleteTask = {},
+                )
+            }
+        }
+
+        composeTestRule.onNodeWithText("Upcoming").assertDoesNotExist()
     }
 }

@@ -8,7 +8,7 @@ import androidx.room.TypeConverters
 import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
 
-@Database(entities = [TodoItem::class], version = 2, exportSchema = true)
+@Database(entities = [TodoItem::class], version = 3, exportSchema = true)
 @TypeConverters(Converters::class)
 abstract class TodoDatabase : RoomDatabase() {
 
@@ -23,6 +23,13 @@ abstract class TodoDatabase : RoomDatabase() {
             }
         }
 
+        val MIGRATION_2_3 = object : Migration(2, 3) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE todo_items ADD COLUMN activeFrom TEXT")
+                db.execSQL("ALTER TABLE todo_items ADD COLUMN deadline TEXT")
+            }
+        }
+
         @Volatile
         private var INSTANCE: TodoDatabase? = null
 
@@ -33,7 +40,7 @@ abstract class TodoDatabase : RoomDatabase() {
                     TodoDatabase::class.java,
                     "todo_database"
                 )
-                    .addMigrations(MIGRATION_1_2)
+                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3)
                     .build()
                 INSTANCE = instance
                 instance

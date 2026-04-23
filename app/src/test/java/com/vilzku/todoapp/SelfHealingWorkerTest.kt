@@ -8,6 +8,7 @@ import androidx.test.core.app.ApplicationProvider
 import androidx.work.ListenableWorker
 import androidx.work.testing.TestListenableWorkerBuilder
 import com.vilzku.todoapp.data.TodoDatabase
+import com.vilzku.todoapp.data.TodoItem
 import com.vilzku.todoapp.data.TodoRepository
 import com.vilzku.todoapp.worker.SelfHealingWorker
 import kotlinx.coroutines.test.runTest
@@ -19,6 +20,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
+import java.time.LocalDate
 
 @Config(sdk = [35])
 @RunWith(RobolectricTestRunner::class)
@@ -33,10 +35,7 @@ class SelfHealingWorkerTest {
         database = Room.inMemoryDatabaseBuilder(context, TodoDatabase::class.java)
             .allowMainThreadQueries()
             .build()
-        // Wire the in-memory DB into the singleton so the worker picks it up
         TodoDatabase.setInstanceForTesting(database)
-        // POST_NOTIFICATIONS is a runtime permission on API 33+; grant it so
-        // DefaultNotificationPublisher.showNotification() doesn't return early.
         shadowOf(context.applicationContext as Application)
             .grantPermissions(android.Manifest.permission.POST_NOTIFICATIONS)
     }
@@ -92,5 +91,44 @@ class SelfHealingWorkerTest {
 
         val shadow = shadowOf(context.getSystemService(NotificationManager::class.java))
         assertEquals(3, shadow.allNotifications.size)
+    }
+
+    @Test
+    fun `worker posts notification for task with null activeFrom`() = runTest {
+        database.todoDao().insert(TodoItem(text = "No date task", activeFrom = null))
+
+        val worker = TestListenableWorkerBuilder<SelfHealingWorker>(context).build()
+        worker.doWork()
+
+        val shadow = shadowOf(context.getSystemService(NotificationManager::class.java))
+        assertEquals(1, shadow.allNotifications.size)
+    }
+
+    @Test
+    fun `worker posts notification for task with past activeFrom`() = runTest {
+        val yesterday = LocalDate.now().minusDays(1)
+        database.todoDao().insert(TodoItem(text = "Past task", activeFrom = yesterday))
+
+        val worker = TestListenableWorkerBuilder<SelfHealingWorker>(context).build()
+        worker.doWork()
+
+        val shadow = shadowOf(context.getSystemService(NotificationManager::class.java))
+        assertEquals(1, shadow.allNotifications.size)
+    }
+
+    @Test
+    fun `worker does NOT post notification for task with future activeFrom`() = runTest {
+        val tomorrow = LocalDate.now().plusDays(1)
+        database.todoDao().insert(TodoItem(text = "Future task", activeFrom = tomorrow))
+
+        val worker = TestListenableWorkerBuilder<SelfHealingWorker>(context).build()
+        worker.doWork()
+
+        val shadow = shadowOf(context.getSystemService(NotificationManager::class.java))
+        assertEquals(
+            "Future task should not receive a notification from SelfHealingWorker",
+            0,
+            shadow.allNotifications.size,
+        )
     }
 }

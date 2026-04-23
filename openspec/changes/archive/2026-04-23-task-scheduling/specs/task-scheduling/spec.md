@@ -1,0 +1,71 @@
+# Task Scheduling
+
+## Purpose
+
+Defines requirements for assigning appear and deadline dates to tasks, and for delivering scheduled notifications reliably at 5:00 AM on the appear date.
+
+## ADDED Requirements
+
+### Requirement: Task can be assigned an appear date
+The system SHALL allow a task to be created with an optional `activeFrom` date. When `activeFrom` is set to a future date, the task is stored immediately in the database but its notification SHALL NOT be posted at creation time. When no `activeFrom` is set, the task SHALL behave as today and post its notification immediately on creation.
+
+#### Scenario: Task created with a future appear date is stored without a notification
+- **WHEN** a task is created with an `activeFrom` date that is after today
+- **THEN** the task is saved to the database with `status = ACTIVE`
+- **THEN** no notification is posted for the task
+
+#### Scenario: Task created with no appear date posts notification immediately
+- **WHEN** a task is created with no `activeFrom` date
+- **THEN** the task is saved to the database with `status = ACTIVE`
+- **THEN** a persistent notification is posted immediately
+
+#### Scenario: Task created with today as appear date posts notification immediately
+- **WHEN** a task is created with `activeFrom` equal to today's date
+- **THEN** a persistent notification is posted immediately
+
+### Requirement: Task can be assigned a deadline date
+The system SHALL allow a task to be created with an optional `deadline` date, independently of whether an `activeFrom` date is set. The `deadline` date is informational and does not affect notification delivery or task visibility timing.
+
+#### Scenario: Task with only a deadline date is created
+- **WHEN** a task is created with a `deadline` date and no `activeFrom` date
+- **THEN** the task is saved to the database
+- **THEN** a persistent notification is posted immediately (no `activeFrom` means active now)
+
+#### Scenario: Task with both dates is created
+- **WHEN** a task is created with both an `activeFrom` date in the future and a `deadline` date
+- **THEN** the task is saved to the database
+- **THEN** no notification is posted at creation time
+
+### Requirement: Scheduled notification is delivered at 5:00 AM on the appear date
+The system SHALL post the task's persistent notification at 5:00 AM on the `activeFrom` date. The alarm SHALL use `AlarmManager.setExactAndAllowWhileIdle()` so that delivery is not deferred by Android Doze mode. On API 33 and above the `USE_EXACT_ALARM` permission is used. On API 31–32 the system SHALL check `canScheduleExactAlarms()` before scheduling.
+
+#### Scenario: Notification fires at 5 AM on the appear date
+- **WHEN** the device clock reaches 5:00 AM on a task's `activeFrom` date
+- **THEN** a persistent notification is posted for that task
+- **THEN** the task moves from the Upcoming section to the Active section on the board
+
+#### Scenario: Notification fires during Doze mode
+- **WHEN** the device is in Doze mode at 5:00 AM on a task's `activeFrom` date
+- **THEN** the alarm still fires and the notification is posted
+
+#### Scenario: Multiple tasks share the same appear date
+- **WHEN** the device clock reaches 5:00 AM on a date that has multiple scheduled tasks
+- **THEN** a notification is posted for each of those tasks
+
+### Requirement: Scheduled alarm is rescheduled after device reboot
+The system SHALL reschedule the next pending activation alarm as part of the `BOOT_COMPLETED` handling, so that scheduled tasks are not silently lost when the device restarts.
+
+#### Scenario: Pending alarm is restored after reboot
+- **WHEN** the device restarts and there are tasks with a future `activeFrom` date
+- **THEN** an alarm is scheduled for 5:00 AM on the next pending `activeFrom` date
+
+#### Scenario: No alarm scheduled when no future tasks exist after reboot
+- **WHEN** the device restarts and there are no tasks with a future `activeFrom` date
+- **THEN** no alarm is set
+
+### Requirement: SelfHealingWorker activates missed scheduled notifications
+The system SHALL ensure that `SelfHealingWorker` checks for tasks whose `activeFrom` date has arrived but whose notification has not yet been posted, and posts those notifications as a safety net.
+
+#### Scenario: Worker activates a task whose alarm was missed
+- **WHEN** SelfHealingWorker runs and finds a task with `activeFrom` equal to or before today with no active notification
+- **THEN** the notification is posted for that task

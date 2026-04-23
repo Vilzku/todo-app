@@ -6,10 +6,16 @@ import androidx.work.WorkerParameters
 import com.vilzku.todoapp.data.TodoDatabase
 import com.vilzku.todoapp.data.TodoRepository
 import com.vilzku.todoapp.notification.NotificationHelper
+import kotlinx.coroutines.flow.first
 
 /**
- * Periodic WorkManager task that scans the database for ACTIVE tasks whose
- * notifications may have been dismissed, and re-emits them.
+ * Periodic WorkManager task that scans the database for currently-visible ACTIVE tasks
+ * (`activeFrom IS NULL OR activeFrom <= today`) whose notifications may have been
+ * dismissed, and re-emits them.
+ *
+ * Future scheduled tasks (`activeFrom > today`) are intentionally skipped — their
+ * notification is posted by [com.vilzku.todoapp.receiver.TaskActivationReceiver] at
+ * 5:00 AM on the `activeFrom` date.
  *
  * Targets a ~2-hour repeat interval — the most reliable cadence under
  * Android's battery optimization policies.
@@ -25,10 +31,11 @@ class SelfHealingWorker(
             val repository = TodoRepository(dao)
             val helper = NotificationHelper(applicationContext)
 
-            val activeTasks = repository.getActiveTodos()
+            // Only heal notifications for tasks that are currently visible
+            val visibleTasks = repository.visibleActiveTodos.first()
             val activeNotificationIds = helper.getActiveNotificationIds()
 
-            activeTasks.forEach { task ->
+            visibleTasks.forEach { task ->
                 if (task.id.toInt() !in activeNotificationIds) {
                     helper.showNotification(task)
                 }

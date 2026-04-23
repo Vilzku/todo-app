@@ -6,6 +6,10 @@
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <!-- Required to re-emit notifications after device reboot -->
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+    <!-- Required for exact alarms on API 33+ (auto-granted for scheduling/reminder apps) -->
+    <uses-permission android:name="android.permission.USE_EXACT_ALARM" />
+    <!-- Fallback for API 31-32: requires user grant in Settings -->
+    <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />
 
     <application
         android:allowBackup="true"
@@ -43,6 +47,15 @@
             android:exported="false">
             <intent-filter>
                 <action android:name="android.intent.action.BOOT_COMPLETED" />
+            </intent-filter>
+        </receiver>
+
+        <!-- Fires at 5:00 AM on the activeFrom date to activate scheduled tasks -->
+        <receiver
+            android:name=".receiver.TaskActivationReceiver"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="com.vilzku.todoapp.ACTION_ACTIVATE_TASKS" />
             </intent-filter>
         </receiver>
 

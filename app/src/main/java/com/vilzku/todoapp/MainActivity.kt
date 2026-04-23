@@ -10,9 +10,11 @@ import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -29,11 +31,14 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.CalendarToday
 import androidx.compose.material.icons.filled.ChevronLeft
 import androidx.compose.material.icons.filled.ChevronRight
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.DateRange
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.outlined.CheckCircle
 import androidx.compose.material3.Card
@@ -46,8 +51,6 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -65,7 +68,12 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -177,10 +185,12 @@ internal fun TodoAppContent(
     onCompleteTask: (TodoItem) -> Unit,
     onOpenHistory: () -> Unit = {},
 ) {
+    val focusManager = LocalFocusManager.current
     var inputText by remember { mutableStateOf("") }
     var pendingActiveFrom by remember { mutableStateOf<LocalDate?>(null) }
     var pendingDeadline by remember { mutableStateOf<LocalDate?>(null) }
     var showDatePicker by remember { mutableStateOf(false) }
+    var isFocused by remember { mutableStateOf(false) }
 
     Scaffold(
         containerColor = MaterialTheme.colorScheme.surface,
@@ -220,46 +230,94 @@ internal fun TodoAppContent(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
-                        // Pill-shaped text field with date chip (leading) and calendar icon (trailing)
-                        OutlinedTextField(
-                            value = inputText,
-                            onValueChange = { inputText = it },
-                            placeholder = { Text("Add a task...") },
-                            singleLine = true,
-                            shape = RoundedCornerShape(50),
-                            colors = OutlinedTextFieldDefaults.colors(
-                                unfocusedBorderColor = MaterialTheme.colorScheme.outlineVariant,
-                                focusedBorderColor = MaterialTheme.colorScheme.primary,
-                                unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLowest,
-                                focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLowest,
-                            ),
-                            modifier = Modifier.weight(1f),
-                            leadingIcon = if (pendingActiveFrom != null || pendingDeadline != null) {
-                                {
+                        // Custom column container — replaces OutlinedTextField (task 4.1)
+                        val borderColor = if (isFocused)
+                            MaterialTheme.colorScheme.primary
+                        else
+                            MaterialTheme.colorScheme.outlineVariant
+                        val borderWidth = if (isFocused) 2.dp else 1.dp
+
+                        Column(
+                            modifier = Modifier
+                                .weight(1f)
+                                .semantics(mergeDescendants = true) { }
+                                .border(borderWidth, borderColor, RoundedCornerShape(16.dp))
+                                .clip(RoundedCornerShape(16.dp))
+                                .background(MaterialTheme.colorScheme.surfaceContainerLowest)
+                                .padding(horizontal = 16.dp, vertical = 12.dp),
+                        ) {
+                            val hasDates = pendingActiveFrom != null || pendingDeadline != null
+                            // Row 1: text input + inline calendar icon when no dates (task 4.3)
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                BasicTextField(
+                                    value = inputText,
+                                    onValueChange = { inputText = it },
+                                    singleLine = true,
+                                    textStyle = MaterialTheme.typography.bodyMedium.copy(
+                                        color = MaterialTheme.colorScheme.onSurface,
+                                    ),
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .onFocusChanged { isFocused = it.isFocused },
+                                    decorationBox = { innerTextField ->
+                                        Box(contentAlignment = Alignment.CenterStart) {
+                                            if (inputText.isEmpty()) {
+                                                Text(
+                                                    text = "Add a task...",
+                                                    style = MaterialTheme.typography.bodyMedium,
+                                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                )
+                                            }
+                                            innerTextField()
+                                        }
+                                    },
+                                )
+                                // Calendar icon inline when no dates are set
+                                if (!hasDates) {
+                                    IconButton(
+                                        onClick = { showDatePicker = true },
+                                        modifier = Modifier.size(32.dp),
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Default.CalendarToday,
+                                            contentDescription = "Set date",
+                                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            modifier = Modifier.size(20.dp),
+                                        )
+                                    }
+                                }
+                            }
+                            // Row 2: metadata row — only shown when dates are set (task 4.4)
+                            if (hasDates) {
+                                Spacer(modifier = Modifier.height(8.dp))
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
                                     DateChip(
                                         activeFrom = pendingActiveFrom,
                                         deadline = pendingDeadline,
                                         onClick = { showDatePicker = true },
                                     )
+                                    IconButton(
+                                        onClick = { showDatePicker = true },
+                                        modifier = Modifier.size(32.dp),
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Default.CalendarToday,
+                                            contentDescription = "Set date",
+                                            tint = MaterialTheme.colorScheme.primary,
+                                            modifier = Modifier.size(20.dp),
+                                        )
+                                    }
                                 }
-                            } else null,
-                            trailingIcon = {
-                                IconButton(
-                                    onClick = { showDatePicker = true },
-                                    modifier = Modifier.size(40.dp),
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Default.CalendarToday,
-                                        contentDescription = "Set date",
-                                        tint = if (pendingActiveFrom != null || pendingDeadline != null)
-                                            MaterialTheme.colorScheme.primary
-                                        else
-                                            MaterialTheme.colorScheme.onSurfaceVariant,
-                                        modifier = Modifier.size(20.dp),
-                                    )
-                                }
-                            },
-                        )
+                            }
+                        }
+
                         // Circular filled add button
                         FilledIconButton(
                             onClick = {
@@ -284,52 +342,60 @@ internal fun TodoAppContent(
         },
     ) { innerPadding ->
         val hasContent = activeTodos.isNotEmpty() || scheduledTodos.isNotEmpty()
-        if (!hasContent) {
-            Text(
-                text = "No active tasks. Add one below!",
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                textAlign = TextAlign.Center,
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(innerPadding)
-                    .padding(24.dp),
-            )
-        } else {
-            LazyColumn(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(innerPadding)
-                    .padding(horizontal = 16.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-                contentPadding = PaddingValues(vertical = 16.dp),
-            ) {
-                // Active section header — shown only when list is non-empty
-                if (activeTodos.isNotEmpty()) {
-                    item {
-                        SectionHeader(title = "Active")
-                    }
-                    items(activeTodos, key = { it.id }) { item ->
-                        TodoItemCard(
-                            item = item,
-                            onComplete = { onCompleteTask(item) },
-                        )
-                    }
-                }
-
-                // Upcoming section header — shown only when list is non-empty
-                if (scheduledTodos.isNotEmpty()) {
-                    item {
-                        if (activeTodos.isNotEmpty()) {
-                            Spacer(modifier = Modifier.height(8.dp))
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .pointerInput(Unit) {
+                    detectTapGestures(onTap = { focusManager.clearFocus() })
+                },
+        ) {
+            if (!hasContent) {
+                Text(
+                    text = "No active tasks. Add one below!",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(innerPadding)
+                        .padding(24.dp),
+                )
+            } else {
+                LazyColumn(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(innerPadding)
+                        .padding(horizontal = 16.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                    contentPadding = PaddingValues(vertical = 16.dp),
+                ) {
+                    // Active section header — shown only when list is non-empty
+                    if (activeTodos.isNotEmpty()) {
+                        item {
+                            SectionHeader(title = "Active")
                         }
-                        SectionHeader(title = "Upcoming")
+                        items(activeTodos, key = { it.id }) { item ->
+                            TodoItemCard(
+                                item = item,
+                                onComplete = { onCompleteTask(item) },
+                            )
+                        }
                     }
-                    items(scheduledTodos, key = { "scheduled_${it.id}" }) { item ->
-                        TodoItemCard(
-                            item = item,
-                            onComplete = { onCompleteTask(item) },
-                        )
+
+                    // Upcoming section header — shown only when list is non-empty
+                    if (scheduledTodos.isNotEmpty()) {
+                        item {
+                            if (activeTodos.isNotEmpty()) {
+                                Spacer(modifier = Modifier.height(8.dp))
+                            }
+                            SectionHeader(title = "Upcoming")
+                        }
+                        items(scheduledTodos, key = { "scheduled_${it.id}" }) { item ->
+                            TodoItemCard(
+                                item = item,
+                                onComplete = { onCompleteTask(item) },
+                            )
+                        }
                     }
                 }
             }
@@ -367,7 +433,8 @@ private fun SectionHeader(title: String) {
 }
 
 // ---------------------------------------------------------------------------
-// Date chip shown as leading element in the input bar
+// Date chip — pill-shaped, shown in the metadata row below the text input
+// Redesigned per task 4.5: primaryFixed background, icon + label, pill shape
 // ---------------------------------------------------------------------------
 
 @Composable
@@ -384,19 +451,26 @@ private fun DateChip(
         deadline != null -> "Due ${deadline.format(formatter)}"
         else -> ""
     }
-    Box(
+    Row(
         modifier = Modifier
-            .padding(start = 8.dp)
+            .border(1.dp, MaterialTheme.colorScheme.primaryFixedDim, RoundedCornerShape(50))
             .clip(RoundedCornerShape(50))
-            .background(MaterialTheme.colorScheme.secondaryContainer)
+            .background(MaterialTheme.colorScheme.primaryFixed)
             .clickable(onClick = onClick)
-            .padding(horizontal = 8.dp, vertical = 3.dp),
-        contentAlignment = Alignment.Center,
+            .padding(horizontal = 8.dp, vertical = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
     ) {
+        Icon(
+            imageVector = Icons.Default.DateRange,
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.onPrimaryFixedVariant,
+            modifier = Modifier.size(14.dp),
+        )
         Text(
             text = label,
             style = MaterialTheme.typography.labelSmall,
-            color = MaterialTheme.colorScheme.onSecondaryContainer,
+            color = MaterialTheme.colorScheme.onPrimaryFixedVariant,
             maxLines = 1,
         )
     }
@@ -490,8 +564,31 @@ fun DatePickerSheet(
         sheetState = sheetState,
         containerColor = MaterialTheme.colorScheme.surfaceContainerLowest,
         shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),
+        dragHandle = null,
     ) {
         Column(modifier = Modifier.fillMaxWidth()) {
+
+            // ── Sheet title ───────────────────────────────────────────────
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(start = 24.dp, end = 8.dp, top = 12.dp, bottom = 8.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    text = "Schedule Task",
+                    style = MaterialTheme.typography.titleLarge,
+                    color = MaterialTheme.colorScheme.onSurface,
+                )
+                IconButton(onClick = onDismiss) {
+                    Icon(
+                        imageVector = Icons.Default.Close,
+                        contentDescription = "Close",
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
 
             // ── Header cards ──────────────────────────────────────────────
             Row(
@@ -581,6 +678,7 @@ fun DatePickerSheet(
                 onDayClick = { day ->
                     if (editingAppearDate) {
                         selectedActiveFrom = day
+                        editingAppearDate = false // 2.1 — auto-advance to deadline mode
                     } else {
                         selectedDeadline = day
                     }
@@ -653,7 +751,7 @@ private fun DateHeaderCard(
         MaterialTheme.colorScheme.primary
     else
         MaterialTheme.colorScheme.onSurfaceVariant
-    val topBarColor = if (isActive) MaterialTheme.colorScheme.primary else Color.Transparent
+    val topBarColor = if (isActive) MaterialTheme.colorScheme.primary else androidx.compose.ui.graphics.Color.Transparent
 
     Box(
         modifier = modifier
@@ -683,7 +781,7 @@ private fun DateHeaderCard(
             )
             Spacer(modifier = Modifier.height(2.dp))
             Text(
-                text = value ?: "Select...",
+                text = value ?: "Not set",
                 style = MaterialTheme.typography.titleMedium,
                 color = if (value != null) MaterialTheme.colorScheme.onSurface
                 else MaterialTheme.colorScheme.onSurfaceVariant,
@@ -711,6 +809,7 @@ private fun CalendarGrid(
     selectedDeadline: LocalDate?,
     onDayClick: (LocalDate) -> Unit,
 ) {
+    val today = LocalDate.now() // 1.1 — today guard for past-date blocking
     val firstDayOfMonth = yearMonth.atDay(1)
     val daysInMonth = yearMonth.lengthOfMonth()
     // DayOfWeek Sunday = 7 in ISO, but we want Sunday = 0
@@ -729,8 +828,8 @@ private fun CalendarGrid(
     }
 
     val primary = MaterialTheme.colorScheme.primary
-    val primaryFixedDim = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.3f)
-    val surface = MaterialTheme.colorScheme.surfaceContainerLowest
+    // 3.1 — Fixed colour token (was primaryContainer) and renamed to rangeColor
+    val rangeColor = MaterialTheme.colorScheme.primaryFixedDim.copy(alpha = 0.3f)
     val onSurface = MaterialTheme.colorScheme.onSurface
     val onPrimary = MaterialTheme.colorScheme.onPrimary
 
@@ -756,6 +855,7 @@ private fun CalendarGrid(
                         Box(modifier = Modifier.weight(1f).height(44.dp))
                     } else {
                         val date = yearMonth.atDay(dayNum)
+                        val isPast = date.isBefore(today) // 1.2 — past-day flag
                         val isAppear = date == selectedActiveFrom
                         val isDeadline = date == selectedDeadline
                         val isInRange = rangeStart != null && rangeEnd != null &&
@@ -769,33 +869,33 @@ private fun CalendarGrid(
                                 .height(44.dp),
                             contentAlignment = Alignment.Center,
                         ) {
-                            // Range background fill — rectangular strip for middle cells
+                            // Range background fill — no rounding on middle cells (3.4)
                             if (isInRange) {
                                 Box(
                                     modifier = Modifier
                                         .fillMaxWidth()
                                         .height(36.dp)
-                                        .background(primaryFixedDim),
+                                        .background(rangeColor),
                                 )
                             }
-                            // Range-start: fill right half only, with a rounded-right cap
+                            // Range-start: right half only — the date circle provides the visual cap
                             if (isRangeStart && !isRangeEnd) {
                                 Box(
                                     modifier = Modifier
                                         .align(Alignment.CenterEnd)
                                         .fillMaxWidth(0.5f)
                                         .height(36.dp)
-                                        .background(primaryFixedDim),
+                                        .background(rangeColor),
                                 )
                             }
-                            // Range-end: fill left half only, with a rounded-left cap
+                            // Range-end: left half only — the date circle provides the visual cap
                             if (isRangeEnd && !isRangeStart) {
                                 Box(
                                     modifier = Modifier
                                         .align(Alignment.CenterStart)
                                         .fillMaxWidth(0.5f)
                                         .height(36.dp)
-                                        .background(primaryFixedDim),
+                                        .background(rangeColor),
                                 )
                             }
                             // Single-day range (start == end): no strip needed
@@ -809,32 +909,47 @@ private fun CalendarGrid(
                                     .size(36.dp)
                                     .then(
                                         when {
-                                            isAppear -> Modifier
-                                                .background(primary, CircleShape)
-                                            isDeadline -> Modifier
-                                                .border(
-                                                    BorderStroke(
-                                                        width = 1.5.dp,
-                                                        color = primary,
-                                                    ),
-                                                    CircleShape,
-                                                )
+                                            isAppear -> Modifier.background(primary, CircleShape)
+                                            isDeadline -> Modifier.background(
+                                                MaterialTheme.colorScheme.surfaceContainerLowest,
+                                                CircleShape,
+                                            )
                                             else -> Modifier
                                         }
                                     )
                                     .clip(CircleShape)
-                                    .clickable { onDayClick(date) },
+                                    .clickable { if (!isPast) onDayClick(date) }, // 1.4 — guard
                                 contentAlignment = Alignment.Center,
                             ) {
+                                // 3b.2 — Canvas dashed circle for deadline (replaces solid border)
+                                if (isDeadline) {
+                                    Canvas(modifier = Modifier.size(36.dp)) {
+                                        val strokePx = 1.5.dp.toPx()
+                                        val radius = (size.minDimension / 2) - strokePx / 2
+                                        drawCircle(
+                                            color = primary,
+                                            radius = radius,
+                                            style = Stroke(
+                                                width = strokePx,
+                                                pathEffect = PathEffect.dashPathEffect(
+                                                    floatArrayOf(6f, 4f)
+                                                ),
+                                            ),
+                                        )
+                                    }
+                                }
+                                // 3b.3 — Text centred on top of Canvas
                                 Text(
                                     text = dayNum.toString(),
                                     style = MaterialTheme.typography.bodyMedium,
                                     color = when {
+                                        isPast -> onSurface.copy(alpha = 0.30f) // 1.3 — dimmed
                                         isAppear -> onPrimary
                                         isDeadline -> primary
                                         else -> onSurface
                                     },
-                                    fontWeight = if (isAppear || isDeadline) FontWeight.SemiBold else FontWeight.Normal,
+                                    fontWeight = if (isAppear || isDeadline) FontWeight.SemiBold
+                                    else FontWeight.Normal,
                                 )
                             }
                         }

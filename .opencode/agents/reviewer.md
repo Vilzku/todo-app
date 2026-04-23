@@ -17,6 +17,8 @@ Run the project's quality gates, identify any failures, and either fix them dire
 
 # Review Checklist
 
+**The gates below are unconditional.** Run every one of them on every review, regardless of what the caller asks you to focus on. Caller-provided focus points (e.g. "check that X is correct") are *additional* items to verify on top of these gates — they never replace or narrow the standard checklist.
+
 Work through these gates in order. Stop and fix failures before proceeding to the next gate.
 
 ## 1. Lint

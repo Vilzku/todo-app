@@ -12,6 +12,8 @@ import org.mockito.kotlin.argumentCaptor
 import org.mockito.kotlin.mock
 import org.mockito.kotlin.verify
 import org.mockito.kotlin.verifyNoMoreInteractions
+import java.time.LocalDate
+import java.time.format.DateTimeFormatter
 
 /**
  * Unit tests for [NotificationHelper] business logic.
@@ -63,8 +65,44 @@ class NotificationHelperTest {
     }
 
     @Test
-    fun `showNotification passes empty string as body text`() {
+    fun `showNotification passes empty string as body text when deadline is null`() {
         val item = TodoItem(id = 1L, text = "Task", status = TaskStatus.ACTIVE)
+
+        helper.showNotification(item)
+
+        val textCaptor = argumentCaptor<String>()
+        verify(mockPublisher).showNotification(
+            id = org.mockito.kotlin.any(),
+            title = org.mockito.kotlin.any(),
+            text = textCaptor.capture()
+        )
+        assertEquals("", textCaptor.firstValue)
+    }
+
+    // 5.3 — notification body contains formatted deadline when deadline is set
+    @Test
+    fun `showNotification with non-null deadline passes formatted deadline as body text`() {
+        val deadline = LocalDate.of(2026, 12, 31)
+        // Compute expected using the same formatter as production code (locale-independent assertion)
+        val formatter = DateTimeFormatter.ofPattern("MMM d")
+        val expectedBody = "Due: ${deadline.format(formatter)}"
+        val item = TodoItem(id = 5L, text = "File taxes", status = TaskStatus.ACTIVE, deadline = deadline)
+
+        helper.showNotification(item)
+
+        val textCaptor = argumentCaptor<String>()
+        verify(mockPublisher).showNotification(
+            id = org.mockito.kotlin.any(),
+            title = org.mockito.kotlin.any(),
+            text = textCaptor.capture()
+        )
+        assertEquals(expectedBody, textCaptor.firstValue)
+    }
+
+    // 5.4 — notification body is empty when deadline is null
+    @Test
+    fun `showNotification with null deadline passes empty string as body text`() {
+        val item = TodoItem(id = 6L, text = "No deadline task", status = TaskStatus.ACTIVE, deadline = null)
 
         helper.showNotification(item)
 
@@ -92,3 +130,4 @@ class NotificationHelperTest {
         verify(mockPublisher).cancelNotification(255)
     }
 }
+

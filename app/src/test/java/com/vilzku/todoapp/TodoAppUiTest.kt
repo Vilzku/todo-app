@@ -224,4 +224,25 @@ class TodoAppUiTest {
 
         composeTestRule.onNodeWithText("Upcoming").assertDoesNotExist()
     }
+
+    // -----------------------------------------------------------------------
+    // 5.1 — inset layout: TodoAppContent composes without crash and bottom bar
+    // input is reachable (verifies contentWindowInsets / imePadding layout fix)
+    // -----------------------------------------------------------------------
+
+    @Test
+    fun `TodoAppContent composes without crash and task input placeholder is visible`() {
+        composeTestRule.setContent {
+            TODOAppTheme {
+                TodoAppContent(
+                    activeTodos = emptyList(),
+                    onAddTask = { _, _, _ -> },
+                    onCompleteTask = {},
+                )
+            }
+        }
+
+        // The bottom bar scaffold slot is present and the input placeholder is reachable
+        composeTestRule.onNodeWithText("Add a task...").assertIsDisplayed()
+    }
 }

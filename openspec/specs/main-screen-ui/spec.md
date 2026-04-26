@@ -23,7 +23,7 @@ The system SHALL render each active task as a card showing the task title and a 
 - **THEN** a `check_circle` completion button is visible on the trailing edge of the card
 
 ### Requirement: Task input bar
-The system SHALL display a persistent input bar fixed at the bottom of the task board screen.
+The system SHALL display a persistent input bar fixed at the bottom of the task board screen. The input bar SHALL be positioned above the system navigation bar at all times and SHALL remain fully visible above the software keyboard when the keyboard is open.
 
 #### Scenario: Adding a task via the input bar
 - **WHEN** the user types a non-empty title in the input field and taps the submit (add) button
@@ -33,6 +33,16 @@ The system SHALL display a persistent input bar fixed at the bottom of the task 
 #### Scenario: Empty input is not submitted
 - **WHEN** the user taps the submit button with an empty input field
 - **THEN** no task is created
+
+#### Scenario: Input bar clears system navigation bar
+- **WHEN** the task board screen is displayed
+- **THEN** the input bar content (text field and add button) is fully visible above the system navigation bar and is not obscured by it
+
+#### Scenario: Input bar lifts above software keyboard
+- **WHEN** the user taps the text input field and the software keyboard opens
+- **THEN** the input bar is fully visible above the keyboard
+- **THEN** the task list content area shrinks to fit between the top bar and the lifted input bar
+- **THEN** no part of the input bar or add button is hidden behind the keyboard
 
 ### Requirement: Date chip in task input bar
 The system SHALL display date information within a custom column container that uses `RoundedCornerShape(16.dp)` (not pill-shaped), with a border that changes color to the primary colour when the text field has focus. The calendar icon button SHALL always be accessible: when no dates are set it is shown inline at the trailing edge of the text-input row; when at least one date is set a dedicated metadata row SHALL appear below the text-input row, with the pill-shaped date chip on the left and the calendar icon button on the right. The chip SHALL use `primaryFixed` as its background, `onPrimaryFixedVariant` as its text and icon colour, a thin `primaryFixedDim` border, and a leading calendar-repeat icon.

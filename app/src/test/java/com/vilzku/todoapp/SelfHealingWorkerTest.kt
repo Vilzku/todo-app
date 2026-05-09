@@ -20,7 +20,11 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
+import java.time.Clock
 import java.time.LocalDate
+import java.time.LocalTime
+import java.time.ZoneId
+import java.time.ZonedDateTime
 
 @Config(sdk = [35])
 @RunWith(RobolectricTestRunner::class)
@@ -43,6 +47,7 @@ class SelfHealingWorkerTest {
     @After
     fun tearDown() {
         TodoDatabase.resetForTesting()
+        SelfHealingWorker.clock = Clock.systemDefaultZone()
     }
 
     @Test
@@ -128,6 +133,79 @@ class SelfHealingWorkerTest {
         assertEquals(
             "Future task should not receive a notification from SelfHealingWorker",
             0,
+            shadow.allNotifications.size,
+        )
+    }
+
+    // --- 5 AM guard tests ---
+
+    private fun fixedClockAt(time: LocalTime): Clock {
+        val zone = ZoneId.systemDefault()
+        val instant = ZonedDateTime.of(LocalDate.now(zone), time, zone).toInstant()
+        return Clock.fixed(instant, zone)
+    }
+
+    @Test
+    fun `worker does NOT post notification for same-day scheduled task before 5 AM`() = runTest {
+        SelfHealingWorker.clock = fixedClockAt(LocalTime.of(4, 59))
+        database.todoDao().insert(TodoItem(text = "Same-day task", activeFrom = LocalDate.now()))
+
+        val worker = TestListenableWorkerBuilder<SelfHealingWorker>(context).build()
+        worker.doWork()
+
+        val shadow = shadowOf(context.getSystemService(NotificationManager::class.java))
+        assertEquals(
+            "Same-day task must not be notified before 05:00 — the alarm handles it",
+            0,
+            shadow.allNotifications.size,
+        )
+    }
+
+    @Test
+    fun `worker posts notification for same-day scheduled task at exactly 5 AM`() = runTest {
+        SelfHealingWorker.clock = fixedClockAt(LocalTime.of(5, 0))
+        database.todoDao().insert(TodoItem(text = "Same-day task", activeFrom = LocalDate.now()))
+
+        val worker = TestListenableWorkerBuilder<SelfHealingWorker>(context).build()
+        worker.doWork()
+
+        val shadow = shadowOf(context.getSystemService(NotificationManager::class.java))
+        assertEquals(
+            "Same-day task should be healed at or after 05:00",
+            1,
+            shadow.allNotifications.size,
+        )
+    }
+
+    @Test
+    fun `worker posts notification for same-day scheduled task after 5 AM`() = runTest {
+        SelfHealingWorker.clock = fixedClockAt(LocalTime.of(10, 0))
+        database.todoDao().insert(TodoItem(text = "Same-day task", activeFrom = LocalDate.now()))
+
+        val worker = TestListenableWorkerBuilder<SelfHealingWorker>(context).build()
+        worker.doWork()
+
+        val shadow = shadowOf(context.getSystemService(NotificationManager::class.java))
+        assertEquals(
+            "Same-day task should be healed after 05:00",
+            1,
+            shadow.allNotifications.size,
+        )
+    }
+
+    @Test
+    fun `worker posts notification for past activeFrom task regardless of time`() = runTest {
+        SelfHealingWorker.clock = fixedClockAt(LocalTime.of(1, 0))
+        val yesterday = LocalDate.now().minusDays(1)
+        database.todoDao().insert(TodoItem(text = "Past task", activeFrom = yesterday))
+
+        val worker = TestListenableWorkerBuilder<SelfHealingWorker>(context).build()
+        worker.doWork()
+
+        val shadow = shadowOf(context.getSystemService(NotificationManager::class.java))
+        assertEquals(
+            "Past-due task must always be healed, regardless of time of day",
+            1,
             shadow.allNotifications.size,
         )
     }
